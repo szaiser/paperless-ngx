@@ -1604,7 +1604,9 @@ describe('DocumentDetailComponent', () => {
   })
 
   it('should show cached AI choices without changing the form', () => {
-    jest.spyOn(documentService, 'getSuggestions').mockReturnValue(of({ tags: [] }))
+    jest
+      .spyOn(documentService, 'getSuggestions')
+      .mockReturnValue(of({ tags: [] }))
     initNormally()
     const before = component.documentForm.getRawValue()
     jest

@@ -101,7 +101,8 @@ class TestSuggestionProvider(DirectoriesMixin, TestCase):
         first_id = self.post.call_args.args[0]["refresh_id"]
         self.assertEqual(self.post.call_args.args[0]["operation"], "refresh")
         self.assertEqual(
-            self.client.post(url, {}, content_type="application/json").status_code, 200,
+            self.client.post(url, {}, content_type="application/json").status_code,
+            200,
         )
         self.assertNotEqual(first_id, self.post.call_args.args[0]["refresh_id"])
         self.document.refresh_from_db()
