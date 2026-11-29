@@ -793,7 +793,8 @@ class TestPreparationConnectionRelease(DirectoriesMixin, TransactionTestCase):
         output = StringIO()
         with (
             patch(
-                "paperless_ai.suggestion_provider.load_classifier", return_value=None,
+                "paperless_ai.suggestion_provider.load_classifier",
+                return_value=None,
             ),
             patch(
                 "documents.management.commands.document_prepare_suggestions.post_provider",
