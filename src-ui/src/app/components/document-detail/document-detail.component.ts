@@ -953,7 +953,6 @@ export class DocumentDetailComponent
     this.updateFormForCustomFields()
     this.loadMetadataForSelectedVersion()
     if (
-      this.autoSuggest &&
       this.permissionsService.currentUserHasObjectPermissions(
         PermissionAction.Change,
         doc
@@ -967,7 +966,7 @@ export class DocumentDetailComponent
         // only show suggestions if document has inbox tags
         if (tags.some((tag) => tag.is_inbox_tag)) {
           if (this.aiEnabled) this.loadPreparedSuggestions()
-          else this.getSuggestions()
+          else if (this.autoSuggest) this.getSuggestions()
         }
       })
     }

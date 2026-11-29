@@ -1684,7 +1684,7 @@ describe('DocumentDetailComponent', () => {
     expect(suggestionsSpy).toHaveBeenCalled()
   })
 
-  it('should not automatically get AI suggestions if auto-suggest is disabled', () => {
+  it('should show prepared AI suggestions on opening with auto-suggest disabled', () => {
     settingsService.set(SETTINGS_KEYS.DOCUMENT_EDITING_AUTO_SUGGEST, false)
     const getSetting = settingsService.get.bind(settingsService)
     jest
@@ -1692,13 +1692,21 @@ describe('DocumentDetailComponent', () => {
       .mockImplementation((key) =>
         key === SETTINGS_KEYS.AI_ENABLED ? true : getSetting(key)
       )
+    const cachedSpy = jest
+      .spyOn(documentService, 'getPreparedAiSuggestions')
+      .mockReturnValue(of({ title: 'Prepared title', tags: [42] }))
     const aiSuggestionsSpy = jest.spyOn(documentService, 'getAiSuggestions')
-    aiSuggestionsSpy.mockReturnValue(of({ tags: [42] }))
+    const classicSpy = jest.spyOn(documentService, 'getSuggestions')
     initNormally()
+    fixture.detectChanges()
+    expect(cachedSpy).toHaveBeenCalledWith(3)
     expect(aiSuggestionsSpy).not.toHaveBeenCalled()
-
-    component.getSuggestions()
-    expect(aiSuggestionsSpy).toHaveBeenCalled()
+    expect(classicSpy).not.toHaveBeenCalled()
+    expect(component.suggestions().title).toBe('Prepared title')
+    expect(component.documentForm.controls.title.value).not.toBe(
+      'Prepared title'
+    )
+    expect(fixture.nativeElement.textContent).toContain('Prepared title')
   })
 
   it('should reset the suggestions loading state if the document changes mid-request', () => {
