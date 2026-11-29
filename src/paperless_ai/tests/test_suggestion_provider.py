@@ -10,6 +10,7 @@ import httpx
 from django.contrib.auth.models import User
 from django.test import SimpleTestCase
 from django.test import TestCase
+from django.test import TransactionTestCase
 from django.test import override_settings
 
 from documents import tasks
@@ -762,3 +763,52 @@ class TestProviderTransport(SimpleTestCase):
             self.assertRaises(SuggestionProviderError),
         ):
             post_provider({"synthetic": True})
+
+
+@override_settings(
+    AI_ENABLED=True,
+    AI_SUGGESTIONS_ENDPOINT="https://provider.example.invalid/suggestions",
+)
+class TestPreparationConnectionRelease(DirectoriesMixin, TransactionTestCase):
+    def test_bulk_survives_provider_releasing_database_connections(self):
+        from io import StringIO
+
+        from django.core.management import call_command
+        from django.db import connections
+
+        user = User.objects.create_superuser(username="bulk-reviewer")
+        inbox = Tag.objects.create(name="Inbox", is_inbox_tag=True)
+        for index in range(3):
+            document = Document.objects.create(
+                title=f"Inbox {index}",
+                checksum=f"bulk-{index}",
+                owner=user,
+            )
+            document.tags.add(inbox)
+
+        def release_connection(payload):
+            connections.close_all()
+            return {"cache_status": "queued", "prepared": True}
+
+        output = StringIO()
+        with (
+            patch(
+                "paperless_ai.suggestion_provider.load_classifier", return_value=None,
+            ),
+            patch(
+                "documents.management.commands.document_prepare_suggestions.post_provider",
+                side_effect=release_connection,
+            ) as provider,
+        ):
+            call_command(
+                "document_prepare_suggestions",
+                username=user.username,
+                limit=10,
+                minimum_age=0,
+                stdout=output,
+            )
+        self.assertEqual(provider.call_count, 3)
+        self.assertEqual(
+            json.loads(output.getvalue().splitlines()[-1]),
+            {"prepared": 3, "failed": 0},
+        )

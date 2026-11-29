@@ -49,9 +49,14 @@ class Command(BaseCommand):
         language = get_llm_output_language(ai_config=AIConfig(), user=user)
         prepared = 0
         failed = 0
-        for document in documents.iterator():
+        # Provider calls release DB connections; never keep a server-side cursor
+        # open across them. Snapshot only IDs and reload each document below.
+        for document_id in list(documents.values_list("pk", flat=True)):
             # Recheck immediately before requesting, including object permissions.
-            document.refresh_from_db()
+            try:
+                document = Document.objects.get(pk=document_id)
+            except Document.DoesNotExist:
+                continue
             if not document.tags.filter(is_inbox_tag=True).exists():
                 continue
             if not has_perms_owner_aware(user, "change_document", document):
