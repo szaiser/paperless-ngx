@@ -1603,13 +1603,44 @@ describe('DocumentDetailComponent', () => {
     })
   })
 
-  it('should request AI suggestions only on demand when AI is enabled', () => {
+  it('should show cached AI choices without changing the form', () => {
+    jest.spyOn(documentService, 'getSuggestions').mockReturnValue(of({ tags: [] }))
+    initNormally()
+    const before = component.documentForm.getRawValue()
+    jest
+      .spyOn(documentService, 'getPreparedAiSuggestions')
+      .mockReturnValue(
+        of({ title: 'Prepared title', tags: [], custom_fields: [] })
+      )
+    const inference = jest.spyOn(documentService, 'getAiSuggestions')
+    ;(component as any).loadPreparedSuggestions()
+    expect(component.suggestions().title).toEqual('Prepared title')
+    expect(component.documentForm.getRawValue()).toEqual(before)
+    expect(inference).not.toHaveBeenCalled()
+  })
+
+  it('should explicitly refresh AI choices and discard old alternatives', () => {
+    initNormally()
+    component.suggestions.set({ title: 'Old proposal', tags: [999] })
+    const refresh = jest
+      .spyOn(documentService, 'refreshAiSuggestions')
+      .mockReturnValue(of({ title: 'New proposal', tags: [] }))
+    component.refreshAiSuggestions()
+    expect(refresh).toHaveBeenCalled()
+    expect(component.suggestions().title).toEqual('New proposal')
+    expect(component.suggestions().tags).not.toContain(999)
+  })
+
+  it('should read prepared suggestions without inference when AI is enabled', () => {
     const getSetting = settingsService.get.bind(settingsService)
     jest
       .spyOn(settingsService, 'get')
       .mockImplementation((key) =>
         key === SETTINGS_KEYS.AI_ENABLED ? true : getSetting(key)
       )
+    const cachedSpy = jest
+      .spyOn(documentService, 'getPreparedAiSuggestions')
+      .mockReturnValue(of(null))
     const suggestionsSpy = jest.spyOn(documentService, 'getSuggestions')
     const aiSuggestionsSpy = jest.spyOn(documentService, 'getAiSuggestions')
     aiSuggestionsSpy.mockReturnValue(
@@ -1621,6 +1652,7 @@ describe('DocumentDetailComponent', () => {
       })
     )
     initNormally()
+    expect(cachedSpy).toHaveBeenCalled()
     expect(suggestionsSpy).not.toHaveBeenCalled()
     expect(aiSuggestionsSpy).not.toHaveBeenCalled()
     expect(component.suggestionsLoading()).toBeFalsy()

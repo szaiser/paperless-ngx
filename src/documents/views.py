@@ -1599,7 +1599,7 @@ class DocumentViewSet(
         return Response(resp_data)
 
     @action(
-        methods=["get"],
+        methods=["get", "post"],
         detail=True,
         filter_backends=[],
         url_path="ai_suggestions",
@@ -1664,11 +1664,34 @@ class DocumentViewSet(
             llm_suggestions = cached_llm_suggestions.suggestions
         else:
             try:
-                llm_suggestions = get_ai_document_classification(
-                    doc,
-                    request.user,
-                    output_language,
-                )
+                if settings.AI_SUGGESTIONS_ENDPOINT:
+                    from paperless_ai.suggestion_provider import (
+                        get_provider_classification,
+                    )
+
+                    operation = (
+                        "refresh"
+                        if request.method == "POST"
+                        else "cached"
+                        if request.query_params.get("cached") == "true"
+                        else "calculate"
+                    )
+                    llm_suggestions = get_provider_classification(
+                        doc,
+                        request.user,
+                        output_language,
+                        operation=operation,
+                    )
+                    if llm_suggestions is None:
+                        return Response(status=status.HTTP_204_NO_CONTENT)
+                elif request.query_params.get("cached") == "true":
+                    return Response(status=status.HTTP_204_NO_CONTENT)
+                else:
+                    llm_suggestions = get_ai_document_classification(
+                        doc,
+                        request.user,
+                        output_language,
+                    )
             except SuggestionProviderError as exc:
                 logger.warning(
                     "Suggestion provider failed for document %s: %s",

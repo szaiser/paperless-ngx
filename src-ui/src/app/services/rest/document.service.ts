@@ -429,6 +429,20 @@ export class DocumentService extends AbstractPaperlessService<Document> {
     )
   }
 
+  getPreparedAiSuggestions(id: number): Observable<DocumentSuggestions | null> {
+    return this.http.get<DocumentSuggestions | null>(
+      this.getResourceUrl(id, 'ai_suggestions'),
+      { params: { cached: 'true' } }
+    )
+  }
+
+  refreshAiSuggestions(id: number): Observable<DocumentSuggestions> {
+    return this.http.post<DocumentSuggestions>(
+      this.getResourceUrl(id, 'ai_suggestions'),
+      {}
+    )
+  }
+
   getHistory(id: number): Observable<AuditLogEntry[]> {
     return this.http.get<AuditLogEntry[]>(this.getResourceUrl(id, 'history'))
   }

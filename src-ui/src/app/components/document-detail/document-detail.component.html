@@ -149,6 +149,11 @@
                 (addDocumentType)="createDocumentType($event)"
                 (addCorrespondent)="createCorrespondent($event)">
               </pngx-suggestions-dropdown>
+              @if (aiEnabled && userCanEdit) {
+                <button type="button" class="btn btn-sm btn-outline-secondary"
+                  [disabled]="suggestionsLoading()" (click)="refreshAiSuggestions()"
+                  i18n>Recalculate AI suggestions</button>
+              }
             </div>
 
             <div class="btn-group">

@@ -1038,3 +1038,19 @@ To get started:
 
 5. The project is ready for debugging, start either run the fullstack debug or individual debug
    processes. Yo spin up the project without debugging run the task **Project Start: Run all Services**
+
+### Prepared external suggestions
+
+The optional provider operations `cached`, `prepare` and `refresh` extend the
+same document-aware request. `cached` must never enqueue inference and returns
+`{"cache_status": "missing"}` (or another pending status) when no current result
+exists. Native `GET ai_suggestions/?cached=true` maps this to HTTP 204. POST on
+`ai_suggestions/` requests `refresh` with a unique `refresh_id`; normal GET keeps
+the existing calculation/reuse behavior. Provider deployments must support these
+operations before enabling prepared Inbox review.
+
+`document_prepare_suggestions --username REVIEWER --limit 5 --minimum-age 120`
+constructs the exact reviewer's permission-filtered context for stable Inbox
+roots and sends `prepare`. The provider owns durable deduplication and scheduling;
+`prepared: true` counts against the batch limit. No metadata is saved. Repeated
+runs resume the Inbox backlog. No reviewer API token is required.

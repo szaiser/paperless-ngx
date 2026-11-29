@@ -5,6 +5,7 @@ import json
 import socket
 from typing import Any
 from typing import Final
+from uuid import uuid4
 
 import httpx
 from django.conf import settings
@@ -178,11 +179,11 @@ def post_provider(payload: dict[str, Any]) -> dict[str, Any]:
         ) from None
 
 
-def get_provider_classification(
+def provider_request(
     document: Document,
     user: User | None = None,
     output_language: str | None = None,
-) -> ClassificationSuggestions:
+) -> dict[str, Any]:
     try:
         document.refresh_from_db(from_queryset=Document.objects.all())
     except Document.DoesNotExist:
@@ -221,8 +222,28 @@ def get_provider_classification(
         "context_id": fingerprint(context),
         **context,
     }
+    return payload
+
+
+def get_provider_classification(
+    document: Document,
+    user: User | None = None,
+    output_language: str | None = None,
+    *,
+    operation: str = "calculate",
+) -> ClassificationSuggestions | None:
+    payload = provider_request(document, user, output_language)
+    snapshot = payload["document"]
+    taxonomy = payload["taxonomy"]
+    if operation != "calculate":
+        payload["operation"] = operation
+    if operation == "refresh":
+        payload["refresh_id"] = str(uuid4())
+    response = post_provider(payload)
+    if operation == "cached" and "cache_status" in response:
+        return None
     try:
-        suggestions = validate_classification_suggestions(post_provider(payload))
+        suggestions = validate_classification_suggestions(response)
     except ValidationError:
         raise SuggestionProviderError(
             "Suggestion provider returned invalid suggestions",

@@ -85,6 +85,58 @@ class TestSuggestionProvider(DirectoriesMixin, TestCase):
         self.llm = self.enterContext(patch("paperless_ai.ai_classifier.AIClient"))
         self.client.force_login(self.user)
 
+    def test_cached_read_does_not_start_calculation(self):
+        self.post.side_effect = lambda payload: {"cache_status": "missing"}
+        response = self.client.get(
+            f"/api/documents/{self.document.pk}/ai_suggestions/?cached=true",
+        )
+        self.assertEqual(response.status_code, 204)
+        self.assertEqual(self.post.call_args.args[0]["operation"], "cached")
+        self.llm.assert_not_called()
+
+    def test_refresh_is_explicit_and_gets_a_fresh_identity(self):
+        url = f"/api/documents/{self.document.pk}/ai_suggestions/"
+        first = self.client.post(url, {}, content_type="application/json")
+        self.assertEqual(first.status_code, 200)
+        first_id = self.post.call_args.args[0]["refresh_id"]
+        self.assertEqual(self.post.call_args.args[0]["operation"], "refresh")
+        self.assertEqual(
+            self.client.post(url, {}, content_type="application/json").status_code, 200,
+        )
+        self.assertNotEqual(first_id, self.post.call_args.args[0]["refresh_id"])
+        self.document.refresh_from_db()
+        self.assertEqual(self.document.title, "Saved title")
+
+    def test_bulk_prepares_only_inbox_as_reviewer_without_mutating(self):
+        from io import StringIO
+
+        from django.core.management import call_command
+
+        inbox = Tag.objects.create(name="Inbox", is_inbox_tag=True)
+        self.document.tags.add(inbox)
+        outside = Document.objects.create(title="Outside Inbox", checksum="outside")
+        self.post.side_effect = lambda payload: {
+            "cache_status": "queued",
+            "prepared": True,
+        }
+        call_command(
+            "document_prepare_suggestions",
+            username=self.user.username,
+            minimum_age=0,
+            limit=5,
+            stdout=StringIO(),
+        )
+        self.assertEqual(self.post.call_count, 1)
+        payload = self.post.call_args.args[0]
+        self.assertEqual(payload["operation"], "prepare")
+        self.assertEqual(payload["requester_id"], self.user.pk)
+        self.assertEqual(payload["document"]["id"], self.document.pk)
+        self.document.refresh_from_db()
+        self.assertEqual(self.document.title, "Saved title")
+        self.assertTrue(self.document.tags.filter(pk=inbox.pk).exists())
+        outside.refresh_from_db()
+        self.assertEqual(outside.title, "Outside Inbox")
+
     def classify(self) -> ClassificationSuggestions:
         return get_ai_document_classification(self.document, self.user, "de")
 

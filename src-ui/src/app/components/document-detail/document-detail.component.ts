@@ -954,7 +954,6 @@ export class DocumentDetailComponent
     this.loadMetadataForSelectedVersion()
     if (
       this.autoSuggest &&
-      !this.aiEnabled &&
       this.permissionsService.currentUserHasObjectPermissions(
         PermissionAction.Change,
         doc
@@ -967,7 +966,8 @@ export class DocumentDetailComponent
       this.tagService.getCachedMany(doc.tags).subscribe((tags) => {
         // only show suggestions if document has inbox tags
         if (tags.some((tag) => tag.is_inbox_tag)) {
-          this.getSuggestions()
+          if (this.aiEnabled) this.loadPreparedSuggestions()
+          else this.getSuggestions()
         }
       })
     }
@@ -1101,7 +1101,43 @@ export class DocumentDetailComponent
     return this.documentForm.get('custom_fields') as FormArray
   }
 
-  getSuggestions(source: SuggestionSource = this.suggestionSource) {
+  private loadPreparedSuggestions() {
+    this.documentsService
+      .getPreparedAiSuggestions(this.documentId())
+      .pipe(
+        first(),
+        takeUntil(this.unsubscribeNotifier),
+        takeUntil(this.docChangeNotifier)
+      )
+      .subscribe({
+        next: (result) => {
+          if (
+            this.suggestionsLoading() ||
+            !result ||
+            this.fetchedSuggestionSources().includes(SuggestionSource.AI)
+          )
+            return
+          this.suggestions.set(mergeSuggestions(this.suggestions(), result))
+          this.fetchedSuggestionSources.update((sources) => [
+            ...sources,
+            SuggestionSource.AI,
+          ])
+        },
+        // Opening an editor is a cache read, never an inference request.
+        error: () => {},
+      })
+  }
+
+  refreshAiSuggestions() {
+    this.suggestions.set(null)
+    this.fetchedSuggestionSources.set([])
+    this.getSuggestions(SuggestionSource.AI, true)
+  }
+
+  getSuggestions(
+    source: SuggestionSource = this.suggestionSource,
+    refresh = false
+  ) {
     const sources = (
       source === SuggestionSource.Both
         ? [SuggestionSource.ML, SuggestionSource.AI]
@@ -1116,7 +1152,9 @@ export class DocumentDetailComponent
     merge(
       ...sources.map((s) =>
         (s === SuggestionSource.AI
-          ? this.documentsService.getAiSuggestions(this.documentId())
+          ? refresh
+            ? this.documentsService.refreshAiSuggestions(this.documentId())
+            : this.documentsService.getAiSuggestions(this.documentId())
           : this.documentsService.getSuggestions(this.documentId())
         ).pipe(
           first(),
