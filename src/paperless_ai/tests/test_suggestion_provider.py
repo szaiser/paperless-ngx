@@ -88,9 +88,13 @@ class TestSuggestionProvider(DirectoriesMixin, TestCase):
 
     def test_cached_read_does_not_start_calculation(self):
         self.post.side_effect = lambda payload: {"cache_status": "missing"}
-        response = self.client.get(
-            f"/api/documents/{self.document.pk}/ai_suggestions/?cached=true",
-        )
+        with patch(
+            "paperless_ai.suggestion_provider.get_classic_document_suggestions"
+        ) as classic:
+            response = self.client.get(
+                f"/api/documents/{self.document.pk}/ai_suggestions/?cached=true",
+            )
+        classic.assert_not_called()
         self.assertEqual(response.status_code, 204)
         self.assertEqual(self.post.call_args.args[0]["operation"], "cached")
         self.llm.assert_not_called()

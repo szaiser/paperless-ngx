@@ -183,6 +183,8 @@ def provider_request(
     document: Document,
     user: User | None = None,
     output_language: str | None = None,
+    *,
+    include_classic: bool = True,
 ) -> dict[str, Any]:
     try:
         document.refresh_from_db(from_queryset=Document.objects.all())
@@ -190,12 +192,16 @@ def provider_request(
         raise StaleSuggestions("Document no longer exists") from None
     snapshot = document_snapshot(document)
     taxonomy = {}
-    classic = get_classic_document_suggestions(
-        document,
-        load_classifier(),
-        user,
-        content=snapshot["content"],
-        filename=snapshot["content_version"]["original_filename"] or "",
+    classic = (
+        get_classic_document_suggestions(
+            document,
+            load_classifier(),
+            user,
+            content=snapshot["content"],
+            filename=snapshot["content_version"]["original_filename"] or "",
+        )
+        if include_classic
+        else {}
     )
     for key, (model, permission) in TAXONOMY.items():
         taxonomy[key] = list(
@@ -208,7 +214,7 @@ def provider_request(
             .values("id", "name"),
         )
         allowed = {item["id"] for item in taxonomy[key]}
-        classic[key] = [pk for pk in classic[key] if pk in allowed]
+        classic[key] = [pk for pk in classic.get(key, []) if pk in allowed]
     taxonomy["custom_fields"] = date_field_catalog(user)
     context = {
         "document": snapshot,
@@ -232,7 +238,12 @@ def get_provider_classification(
     *,
     operation: str = "calculate",
 ) -> ClassificationSuggestions | None:
-    payload = provider_request(document, user, output_language)
+    payload = provider_request(
+        document,
+        user,
+        output_language,
+        include_classic=operation != "cached",
+    )
     snapshot = payload["document"]
     taxonomy = payload["taxonomy"]
     if operation != "calculate":
